@@ -39,11 +39,51 @@ jobs:
       - name: Build and check release
         run: bash gradlew :app:assembleRelease :app:lintRelease
 
+      - name: Sign release APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          version=$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
+          if [[ -z "$version" ]]; then
+            echo "Unable to read versionName from app/build.gradle." >&2
+            exit 1
+          fi
+
+          unsigned="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [[ ! -f "$unsigned" ]]; then
+            echo "Release APK was not produced by the build." >&2
+            exit 1
+          fi
+
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "ANDROID_KEYSTORE_BASE64 is not configured; uploading the unsigned APK." >&2
+            cp "$unsigned" "now-lyrics-$version-unsigned.apk"
+            exit 0
+          fi
+
+          umask 077
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+
+          apksigner="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+          apk="now-lyrics-$version-release.apk"
+          "$apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android --out "$apk" "$unsigned"
+          "$apksigner" verify "$apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: now-lyrics-apk
+          path: now-lyrics-*.apk
+          if-no-files-found: error
+
       - name: Sign and publish release
         if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.release)
         env:
           GH_TOKEN: ${{ github.token }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         shell: bash
         run: |
           version=$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
@@ -58,18 +98,11 @@ jobs:
             exit 1
           fi
 
-          : "${ANDROID_KEYSTORE_BASE64:?Configure the repository signing keystore}"
-          umask 077
-          keystore=$(mktemp)
-          trap 'rm -f "$keystore"' EXIT
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-
-          apksigner="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
           apk="now-lyrics-$version-release.apk"
-          "$apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey \
-            --ks-pass pass:android --key-pass pass:android --out "$apk" \
-            app/build/outputs/apk/release/app-release-unsigned.apk
-          "$apksigner" verify "$apk"
+          if [[ ! -f "$apk" ]]; then
+            echo "$apk is missing; configure the ANDROID_KEYSTORE_BASE64 secret." >&2
+            exit 1
+          fi
 
           if [[ "${{ github.event_name }}" == "push" ]]; then
             release_args=(--verify-tag)
