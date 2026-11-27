@@ -6,9 +6,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -123,8 +123,8 @@ final class LyricsCache {
     private static Entry readDisk(Context context, String key, long now) {
         File file = entryFile(context, key);
         if (!file.isFile()) return null;
-        try (FileInputStream in = new FileInputStream(file)) {
-            byte[] bytes = in.readAllBytes();
+        try {
+            byte[] bytes = Files.readAllBytes(file.toPath());
             JSONObject obj = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
             long cachedAt = obj.optLong("cachedAt", 0);
             JSONArray arr = obj.optJSONArray("lines");
