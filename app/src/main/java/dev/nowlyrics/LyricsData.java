@@ -35,13 +35,18 @@ final class LyricsData {
         return current;
     }
 
+    static float speed(PlaybackState state) {
+        float speed = state == null ? 0f : state.getPlaybackSpeed();
+        return speed > 0f ? speed : 1f;
+    }
+
     static long position(PlaybackState state, Track track, long now) {
         long raw = state == null ? -1 : state.getPosition();
         long position = raw;
         if (raw >= 0 && state.getLastPositionUpdateTime() > 0
                 && state.getState() == PlaybackState.STATE_PLAYING) {
             position = Math.max(0, raw + (long) ((now - state.getLastPositionUpdateTime())
-                    * state.getPlaybackSpeed()));
+                    * speed(state)));
         }
         if (track != null && track.duration() > 0) position = Math.min(position, track.duration());
         return position;

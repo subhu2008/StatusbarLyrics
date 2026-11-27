@@ -23,6 +23,9 @@ import dev.nowlyrics.LyricsData.Line;
 import dev.nowlyrics.LyricsData.Track;
 
 public final class SessionAccess extends NotificationListenerService {
+    private static final long RESYNC_MS = 250;
+    private static final long IDLE_MS = 1000;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged = this::observeSessions;
@@ -141,7 +144,7 @@ public final class SessionAccess extends NotificationListenerService {
             lines = Collections.emptyList();
             lookupRequested = false;
         }
-        if (playing && current != null && !lookupRequested) {
+        if (current != null && !lookupRequested) {
             lookupRequested = true;
             int request = generation;
             network.execute(() -> {
@@ -156,11 +159,19 @@ public final class SessionAccess extends NotificationListenerService {
         long position = LyricsData.position(state, current, SystemClock.elapsedRealtime());
         int index = playing ? LyricsData.lineAt(lines, position) : -1;
         StatusLyricProvider.publish(this, index < 0 ? "" : lines.get(index).text());
-        int next = index + 1;
-        if (playing && next < lines.size() && position >= 0 && state.getPlaybackSpeed() > 0) {
-            long delay = (long) Math.ceil((lines.get(next).time() - position) / state.getPlaybackSpeed());
-            handler.postDelayed(tick, Math.max(25, delay));
+
+        if (controller == null || current == null) return;
+        long delay = IDLE_MS;
+        if (playing) {
+            delay = RESYNC_MS;
+            int next = index + 1;
+            if (position >= 0 && next < lines.size()) {
+                long untilNext = (long) Math.ceil((lines.get(next).time() - position)
+                        / LyricsData.speed(state));
+                delay = Math.max(25, Math.min(untilNext, RESYNC_MS));
+            }
         }
+        handler.postDelayed(tick, delay);
     }
 
     private boolean lookupRequested;
