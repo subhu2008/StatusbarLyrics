@@ -17,6 +17,12 @@ The app reads playback information from Android's media session and tries NetEas
 
 The app targets Android 8.0 and above. The SystemUI hook was tested on a rooted Pixel 5 running Android 17 with Vector 2.2. Status-bar layouts vary by ROM. The info button in the app shows the active media session, lyrics lookup result, and playback timing.
 
+## Experimental Samsung One UI build
+
+The `experimental/one-ui` branch adds a native status-bar clock hook for Samsung SystemUI builds that expose `PhoneStatusBarView` and `QSClockIndicatorView.notifyTimeChanged(QSClockBellSound)`. This build has no Samsung device validation. Follow the Vector setup above. If lyrics stay in the app, check SystemUI logcat for the `NowLyrics` tag and include your Galaxy model and One UI version when reporting an issue.
+
+The Samsung clock callback is documented in the [OneUIX status-bar implementation](https://github.com/SoClear/OneUIX/blob/main/hook/src/main/java/io/github/soclear/oneuix/hook/systemui/statusbar/StatusBar.kt).
+
 ## Build locally
 
 Use JDK 17 and install Android SDK Platform 36 and Build Tools 36. Open the project in Android Studio or run the Gradle wrapper.

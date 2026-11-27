@@ -31,7 +31,7 @@ jobs:
           packages: 'platforms;android-36 build-tools;36.0.0'
 
       - name: Build and check release
-        run: bash gradlew :app:assembleRelease
+        run: bash gradlew :app:assembleRelease :app:lintRelease
 
       - name: Sign and publish tagged release
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -58,5 +58,11 @@ jobs:
             --ks-pass pass:android --key-pass pass:android --out "$apk" \
             app/build/outputs/apk/release/app-release-unsigned.apk
           "$apksigner" verify "$apk"
-          gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag \
-            --title "Now Lyrics $version" --generate-notes
+          if [[ "$version" == *-oneui-exp.* ]]; then
+            gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag --prerelease --latest=false \
+              --title "Now Lyrics $version (Samsung One UI)" \
+              --notes "Experimental Samsung SystemUI status-bar support. Build and lint checked in CI. Runtime behavior on Galaxy devices is unverified."
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag \
+              --title "Now Lyrics $version" --generate-notes
+          fi
