@@ -2,10 +2,11 @@ name: Build and release Android
 
 on:
   push:
-    branches: [experimental/oneui]
+    branches: [experimental/one-ui]
     tags: ['v*']
   pull_request:
-    branches: [experimental/oneui]
+    branches: [experimental/one-ui]
+  workflow_dispatch:
 
 permissions:
   contents: read
