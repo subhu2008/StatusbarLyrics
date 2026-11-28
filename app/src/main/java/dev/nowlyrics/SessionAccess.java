@@ -127,7 +127,7 @@ public final class SessionAccess extends NotificationListenerService {
         MediaController paused = null;
         for (MediaController candidate : sessions) {
             PlaybackState state = candidate.getPlaybackState();
-            if (state == null || LyricsData.track(candidate.getMetadata()) == null) continue;
+            if (state == null || LyricsData.track(candidate.getMetadata(), candidate.getPackageName()) == null) continue;
             if (state.getState() == PlaybackState.STATE_PLAYING) return candidate;
             if (paused == null && (state.getState() == PlaybackState.STATE_PAUSED
                     || state.getState() == PlaybackState.STATE_BUFFERING
@@ -163,7 +163,8 @@ public final class SessionAccess extends NotificationListenerService {
 
     private long updateStatusLine() {
         MediaController controller = preferredSession(observed.values());
-        Track current = controller == null ? null : LyricsData.track(controller.getMetadata());
+        Track current = controller == null ? null
+                : LyricsData.track(controller.getMetadata(), controller.getPackageName());
         PlaybackState state = controller == null ? null : controller.getPlaybackState();
         boolean playing = state != null && state.getState() == PlaybackState.STATE_PLAYING;
         if (!Objects.equals(track, current)) {

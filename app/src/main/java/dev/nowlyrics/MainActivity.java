@@ -222,9 +222,11 @@ public final class MainActivity extends Activity {
 
     private void updateSourceButton() {
         if (sourceButton == null) return;
-        String label = Prefs.lyricSource(this).label();
+        LyricsData.Source source = Prefs.lyricSource(this);
+        String label = source == LyricsData.Source.AUTO ? "Auto" : source.label();
         sourceButton.setText(label);
-        sourceButton.setContentDescription("Lyrics source: " + label);
+        sourceButton.setContentDescription("Lyrics source: "
+                + (source == LyricsData.Source.AUTO ? LyricsData.AUTO_LABEL : label));
     }
 
     private void showSourcePicker() {
@@ -514,7 +516,8 @@ public final class MainActivity extends Activity {
         }
         MediaMetadata metadata = controller == null ? null : controller.getMetadata();
         PlaybackState state = controller == null ? null : controller.getPlaybackState();
-        Track current = LyricsData.track(metadata);
+        Track current = metadata == null ? null
+                : LyricsData.track(metadata, controller.getPackageName());
         if (!Objects.equals(track, current)) load(current, false);
 
         setText(title, track == null ? "Waiting for music" : track.title());

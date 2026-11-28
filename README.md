@@ -2,7 +2,7 @@
 
 Now Lyrics shows the current track and synced lyrics on Android. It works with music apps that expose track metadata and playback through Android's media session, including Spotify, YouTube Music, Apple Music, Amazon Music, TIDAL, and Deezer. On rooted devices, the optional Vector module shows the current line in the native SystemUI status bar. New lines slide up and fade in. Long lines wait 180 ms, scroll horizontally once, and hold at the end until the lyric changes.
 
-The app reads playback information from Android's media session and looks up synced lyrics from [LRCLIB](https://lrclib.net/), [NetEase Cloud Music](https://music.163.com/), or [Kugou](https://www.kugou.com/). **Auto** tries each source in turn when one has no match. Use the source chip in the header to pin a single provider; the info panel shows the lookup outcome for every source tried.
+The app reads playback information from Android's media session and looks up synced lyrics from [LRCLIB](https://lrclib.net/), [NetEase Cloud Music](https://music.163.com/), [Kugou](https://www.kugou.com/), or [YouTube Music](https://music.youtube.com/). **Auto** tries each source in turn when one has no match; YouTube Music goes first for tracks playing from YouTube Music, where its official timed lyrics are usually the best fit. YouTube Music only contributes timed lyrics, so tracks with plain lyrics fall through to the other providers. Use the source chip in the header to pin a single provider; the info panel shows the lookup outcome for every source tried.
 
 ## Demo
 
