@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
+import android.util.Log;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -28,6 +29,7 @@ public final class SessionAccess extends NotificationListenerService {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private final PlaybackClock playbackClock = new PlaybackClock();
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged = this::observeSessions;
     private final MediaController.Callback playbackChanged = new MediaController.Callback() {
         @Override public void onMetadataChanged(android.media.MediaMetadata metadata) {
@@ -56,6 +58,7 @@ public final class SessionAccess extends NotificationListenerService {
     private List<Line> lines = Collections.emptyList();
     private int generation;
     private boolean lookupRequested;
+    private boolean destroyed;
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsChanged =
             (prefs, key) -> handler.post(() -> {
                 if (Prefs.KEY_LYRIC_SOURCE.equals(key)) {
@@ -86,6 +89,8 @@ public final class SessionAccess extends NotificationListenerService {
     }
 
     @Override public void onDestroy() {
+        destroyed = true;
+        handler.removeCallbacks(tick);
         disconnect();
         network.shutdownNow();
         super.onDestroy();
@@ -135,14 +140,28 @@ public final class SessionAccess extends NotificationListenerService {
 
     private void update() {
         handler.removeCallbacks(tick);
+        if (destroyed) return;
         if (!Prefs.isStatusBarActive(this)) {
             track = null;
             generation++;
             lines = Collections.emptyList();
             lookupRequested = false;
+            playbackClock.reset();
             StatusLyricProvider.publish(this, "");
             return;
         }
+        long delay = IDLE_MS;
+        try {
+            delay = updateStatusLine();
+        } catch (RuntimeException error) {
+            // A broken controller or provider must not kill the ticker; otherwise
+            // the status bar stays on one line until a media callback wakes it.
+            Log.w("NowLyrics", "Status bar lyric update failed", error);
+        }
+        if (!destroyed) handler.postDelayed(tick, Math.max(25, delay));
+    }
+
+    private long updateStatusLine() {
         MediaController controller = preferredSession(observed.values());
         Track current = controller == null ? null : LyricsData.track(controller.getMetadata());
         PlaybackState state = controller == null ? null : controller.getPlaybackState();
@@ -165,11 +184,11 @@ public final class SessionAccess extends NotificationListenerService {
                 });
             });
         }
-        long position = LyricsData.position(state, current, SystemClock.elapsedRealtime());
+        long position = playbackClock.position(state, current, SystemClock.elapsedRealtime());
         int index = playing ? LyricsData.lineAt(lines, position) : -1;
         StatusLyricProvider.publish(this, index < 0 ? "" : lines.get(index).text());
 
-        if (controller == null || current == null) return;
+        if (controller == null || current == null) return IDLE_MS;
         long delay = IDLE_MS;
         if (playing) {
             delay = RESYNC_MS;
@@ -180,6 +199,6 @@ public final class SessionAccess extends NotificationListenerService {
                 delay = Math.max(25, Math.min(untilNext, RESYNC_MS));
             }
         }
-        handler.postDelayed(tick, delay);
+        return delay;
     }
 }

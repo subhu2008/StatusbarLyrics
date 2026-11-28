@@ -28,6 +28,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -59,10 +60,15 @@ public final class MainActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private final PlaybackClock playbackClock = new PlaybackClock();
     private final List<TextView> rows = new ArrayList<>();
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
-            update();
+            try {
+                update();
+            } catch (RuntimeException error) {
+                Log.w("NowLyrics", "Playback update failed", error);
+            }
             handler.postDelayed(this, 200);
         }
     };
@@ -494,6 +500,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         generation++;
+        handler.removeCallbacks(ticker);
         if (paletteAnimator != null) paletteAnimator.cancel();
         network.shutdownNow();
         super.onDestroy();
@@ -537,7 +544,7 @@ public final class MainActivity extends Activity {
         transportCluster.setVisibility(state == null ? View.GONE : View.VISIBLE);
 
         long raw = state == null ? -1 : state.getPosition();
-        long position = LyricsData.position(state, track, now);
+        long position = playbackClock.position(state, track, now);
         long duration = track == null || track.duration() <= 0 ? -1 : track.duration();
 
         if (!seeking) {
