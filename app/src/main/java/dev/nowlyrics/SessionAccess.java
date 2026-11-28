@@ -50,13 +50,22 @@ public final class SessionAccess extends NotificationListenerService {
     };
 
     private final Runnable tick = this::update;
-    private final SharedPreferences.OnSharedPreferenceChangeListener prefsChanged =
-            (prefs, key) -> handler.post(this::update);
     private MediaSessionManager manager;
     private final Map<MediaSession.Token, MediaController> observed = new LinkedHashMap<>();
     private Track track;
     private List<Line> lines = Collections.emptyList();
     private int generation;
+    private boolean lookupRequested;
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefsChanged =
+            (prefs, key) -> handler.post(() -> {
+                if (Prefs.KEY_LYRIC_SOURCE.equals(key)) {
+                    generation++;
+                    lines = Collections.emptyList();
+                    lookupRequested = false;
+                    StatusLyricProvider.publish(this, "");
+                }
+                update();
+            });
 
     @Override public void onListenerConnected() {
         if (manager != null) return;
@@ -173,6 +182,4 @@ public final class SessionAccess extends NotificationListenerService {
         }
         handler.postDelayed(tick, delay);
     }
-
-    private boolean lookupRequested;
 }

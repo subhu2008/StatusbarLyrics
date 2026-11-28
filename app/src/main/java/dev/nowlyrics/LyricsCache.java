@@ -43,8 +43,8 @@ final class LyricsCache {
 
     private LyricsCache() {}
 
-    static Result getOrFetch(Context context, Track track, boolean forceRefresh, Supplier<Result> fetcher) {
-        String key = cacheKey(track);
+    static Result getOrFetch(Context context, Track track, String source, boolean forceRefresh, Supplier<Result> fetcher) {
+        String key = source + "|" + cacheKey(track);
         long now = System.currentTimeMillis();
 
         if (!forceRefresh && context != null) {

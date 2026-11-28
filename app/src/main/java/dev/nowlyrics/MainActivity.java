@@ -73,6 +73,7 @@ public final class MainActivity extends Activity {
 
     // Header
     private Switch statusBarSwitch;
+    private TextView sourceButton;
     private ImageButton infoButton;
 
     // Lyrics viewport & overlays
@@ -178,6 +179,19 @@ public final class MainActivity extends Activity {
         TextView heading = label(titleWrap, "Now Lyrics", 22, TEXT_PRIMARY);
         heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         heading.setLetterSpacing(-0.02f);
+        heading.setMaxLines(1);
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+
+        sourceButton = label(null, Prefs.lyricSource(this).label(), 12, TEXT_SECONDARY);
+        sourceButton.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        sourceButton.setPadding(dp(10), dp(6), dp(10), dp(6));
+        sourceButton.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x33FFFFFF), surface(0x26FFFFFF, 16), null));
+        sourceButton.setOnClickListener(v -> showSourcePicker());
+        updateSourceButton();
+        LinearLayout.LayoutParams sourceLp = new LinearLayout.LayoutParams(-2, -2);
+        sourceLp.rightMargin = dp(6);
+        header.addView(sourceButton, sourceLp);
 
         LinearLayout barToggle = new LinearLayout(this);
         barToggle.setOrientation(LinearLayout.HORIZONTAL);
@@ -198,6 +212,38 @@ public final class MainActivity extends Activity {
         infoButton = iconButton(header, R.drawable.ic_info, "Diagnostics",
                 42, Color.TRANSPARENT, TEXT_SECONDARY, this::showDiagnostics);
         ((LinearLayout.LayoutParams) infoButton.getLayoutParams()).leftMargin = dp(4);
+    }
+
+    private void updateSourceButton() {
+        if (sourceButton == null) return;
+        String label = Prefs.lyricSource(this).label();
+        sourceButton.setText(label);
+        sourceButton.setContentDescription("Lyrics source: " + label);
+    }
+
+    private void showSourcePicker() {
+        LyricsData.Source[] sources = LyricsData.Source.values();
+        LyricsData.Source selected = Prefs.lyricSource(this);
+        String[] labels = new String[sources.length];
+        int checked = 0;
+        for (int i = 0; i < sources.length; i++) {
+            labels[i] = sources[i] == LyricsData.Source.AUTO
+                    ? LyricsData.AUTO_LABEL : sources[i].label();
+            if (sources[i] == selected) checked = i;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Lyrics source")
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    LyricsData.Source source = sources[which];
+                    if (source != Prefs.lyricSource(this)) {
+                        Prefs.setLyricSource(this, source);
+                        updateSourceButton();
+                        if (track != null) load(track, true);
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void buildLyricsStage(LinearLayout root) {
@@ -257,6 +303,8 @@ public final class MainActivity extends Activity {
         stateBody = label(stateCard, "Play a song in YouTube Music, Spotify, or any media app.", 13, TEXT_SECONDARY);
         stateBody.setGravity(Gravity.CENTER);
         stateBody.setLineSpacing(dp(2), 1.15f);
+        stateBody.setMaxLines(4);
+        stateBody.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams stBodyLp = new LinearLayout.LayoutParams(-2, -2);
         stBodyLp.topMargin = dp(6);
         stateBody.setLayoutParams(stBodyLp);
@@ -847,7 +895,10 @@ public final class MainActivity extends Activity {
                 + "\nState age: " + (state == null || state.getLastPositionUpdateTime() <= 0
                 ? "-" : (now - state.getLastPositionUpdateTime()) + " ms");
 
-        String lyricsStr = "Status: " + lookup
+        LyricsData.Source source = Prefs.lyricSource(this);
+        String lyricsStr = "Source: " + (source == LyricsData.Source.AUTO
+                ? LyricsData.AUTO_LABEL : source.label())
+                + "\nStatus: " + lookup
                 + "\nQuery: " + (track == null ? "-" : track.title() + " / " + track.artist())
                 + "\nMatch: " + (match.isEmpty() ? "-" : match)
                 + "\nTimed lines: " + lines.size()
