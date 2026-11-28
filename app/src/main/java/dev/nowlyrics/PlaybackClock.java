@@ -77,8 +77,8 @@ final class PlaybackClock {
             if (speed != anchorSpeed) {
                 anchor(extrapolate(now), now, speed);
             }
-            remember(raw, stateCode);
         }
+        remember(raw, stateCode);
 
         if (advancing) {
             playingAnchor = true;
@@ -89,6 +89,12 @@ final class PlaybackClock {
         if (!advancing) {
             // Do not let a long pause or buffer turn into playback progress when
             // the player resumes; the next state change re-anchors explicitly.
+            anchorAt = now;
+            return anchorPosition;
+        }
+        if (raw < 0 && stateChanged) {
+            // Resume with no position yet: continue from the frozen anchor instead
+            // of counting the paused time as playback progress.
             anchorAt = now;
             return anchorPosition;
         }
