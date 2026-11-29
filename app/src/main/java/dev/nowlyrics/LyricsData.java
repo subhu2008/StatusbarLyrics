@@ -593,11 +593,15 @@ final class LyricsData {
             long start = parseMilliseconds(cue.opt("startTimeMilliseconds"));
             if (start < 0) continue;
             String text = row.optString("lyricLine", "").trim();
-            if (text.isEmpty()) continue;
+            if (text.isEmpty() || isInstrumentalMarker(text)) continue;
             lines.add(new Line(start, text));
         }
         lines.sort(Comparator.comparingLong(Line::time));
         return lines;
+    }
+
+    private static boolean isInstrumentalMarker(String text) {
+        return text.replaceAll("[\\s\\p{Punct}♪♫♬🎵🎶]", "").isEmpty();
     }
 
     private static long parseMilliseconds(Object value) {

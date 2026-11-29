@@ -26,6 +26,7 @@ import dev.nowlyrics.LyricsData.Track;
 public final class SessionAccess extends NotificationListenerService {
     private static final long RESYNC_MS = 250;
     private static final long IDLE_MS = 1000;
+    private static final long LOOKUP_RETRY_MS = 15_000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
@@ -58,6 +59,7 @@ public final class SessionAccess extends NotificationListenerService {
     private List<Line> lines = Collections.emptyList();
     private int generation;
     private boolean lookupRequested;
+    private long lookupRetryAt;
     private boolean destroyed;
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsChanged =
             (prefs, key) -> handler.post(() -> {
@@ -65,6 +67,7 @@ public final class SessionAccess extends NotificationListenerService {
                     generation++;
                     lines = Collections.emptyList();
                     lookupRequested = false;
+                    lookupRetryAt = 0;
                     StatusLyricProvider.publish(this, "");
                 }
                 update();
@@ -146,6 +149,7 @@ public final class SessionAccess extends NotificationListenerService {
             generation++;
             lines = Collections.emptyList();
             lookupRequested = false;
+            lookupRetryAt = 0;
             playbackClock.reset();
             StatusLyricProvider.publish(this, "");
             return;
@@ -172,8 +176,9 @@ public final class SessionAccess extends NotificationListenerService {
             generation++;
             lines = Collections.emptyList();
             lookupRequested = false;
+            lookupRetryAt = 0;
         }
-        if (current != null && !lookupRequested) {
+        if (current != null && !lookupRequested && SystemClock.elapsedRealtime() >= lookupRetryAt) {
             lookupRequested = true;
             int request = generation;
             network.execute(() -> {
@@ -181,6 +186,10 @@ public final class SessionAccess extends NotificationListenerService {
                 handler.post(() -> {
                     if (request != generation) return;
                     lines = result;
+                    if (result.isEmpty()) {
+                        lookupRequested = false;
+                        lookupRetryAt = SystemClock.elapsedRealtime() + LOOKUP_RETRY_MS;
+                    }
                     update();
                 });
             });

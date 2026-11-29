@@ -12,7 +12,7 @@ The app reads playback information from Android's media session and looks up syn
 
 1. Download the signed APK from [Releases](../../releases) and install it.
 2. Open Now Lyrics and grant notification access.
-3. For status-bar lyrics, enable **Now Lyrics** in Vector, select **System UI** (`com.android.systemui`) as the module scope, and restart SystemUI or reboot.
+3. For status-bar lyrics, enable **Now Lyrics** in Vector, select **System UI** (`com.android.systemui`) as the module scope, and restart SystemUI or reboot. Repeat the restart after installing an app update, because the running SystemUI keeps the previous module code.
 4. Play a track in your music app. The status-bar clock returns when playback pauses or no timed line is available.
 
 The app targets Android 8.0 and above. The SystemUI hook was tested on a rooted Pixel 5 running Android 17 with Vector 2.2. Status-bar layouts vary by ROM. The info button in the app shows the active media session, lyrics lookup result, and playback timing.
