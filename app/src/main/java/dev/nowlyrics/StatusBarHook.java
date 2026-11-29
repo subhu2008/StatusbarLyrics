@@ -4,6 +4,7 @@ import android.app.KeyguardManager;
 import android.content.ContentResolver;
 import android.database.ContentObserver;
 import android.database.Cursor;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -12,9 +13,11 @@ import android.os.SystemClock;
 import android.text.Layout;
 import android.text.TextUtils;
 import android.util.Log;
+import android.view.DisplayCutout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
 import android.view.animation.AnimationSet;
@@ -25,6 +28,7 @@ import android.widget.TextView;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -256,7 +260,118 @@ public final class StatusBarHook implements IXposedHookLoadPackage {
 
         private void fitLyric() {
             if (!lyrics.containsKey(clock)) return;
+            try {
+                if (updateClock == null) {
+                    fitSamsungLyric();
+                } else {
+                    fitNativeLyric();
+                }
+            } catch (RuntimeException error) {
+                Log.w("NowLyrics", "Unable to fit status bar lyric", error);
+                restoreEndSide();
+                restoreMaxWidth();
+            }
+        }
 
+        /**
+         * One UI has no reliable start/end containers, and the notification icon
+         * area can take up the rest of the row. Limit the lyric by the camera
+         * cutout and the opposite icon group instead of by sibling widths.
+         */
+        private void fitSamsungLyric() {
+            // Expanding a side container is an AOSP layout trick. On One UI it can
+            // squeeze the clock to nothing, so leave the native layout alone.
+            restoreEndSide();
+            if (!clock.isShown() || bar.getWidth() <= 0 || clock.getWidth() <= 0) return;
+
+            int[] barLocation = new int[2];
+            int[] clockLocation = new int[2];
+            bar.getLocationOnScreen(barLocation);
+            clock.getLocationOnScreen(clockLocation);
+            int clockLeft = clockLocation[0] - barLocation[0];
+            int clockTop = clockLocation[1] - barLocation[1];
+            int clockRight = clockLeft + clock.getWidth();
+            int clockBottom = clockTop + clock.getHeight();
+            int clockCenter = clockLeft + clock.getWidth() / 2;
+            boolean leftSide;
+            if (startSide != null && isDescendant(clock, startSide)) leftSide = true;
+            else if (endSide != null && isDescendant(clock, endSide)) leftSide = false;
+            else leftSide = clockCenter < bar.getWidth() / 2;
+
+            int gap = Math.round(6 * bar.getResources().getDisplayMetrics().density);
+            int limit = Integer.MAX_VALUE;
+            boolean found = false;
+
+            if (Build.VERSION.SDK_INT >= 28) {
+                WindowInsets insets = bar.getRootWindowInsets();
+                DisplayCutout cutout = insets == null ? null : insets.getDisplayCutout();
+                if (cutout != null) {
+                    List<Rect> rects = cutout.getBoundingRects();
+                    if (rects != null) {
+                        for (Rect rect : rects) {
+                            int left = rect.left - barLocation[0];
+                            int right = rect.right - barLocation[0];
+                            int top = rect.top - barLocation[1];
+                            int bottom = rect.bottom - barLocation[1];
+                            if (bottom <= clockTop || top >= clockBottom) continue;
+                            if (leftSide && left >= clockLeft) {
+                                limit = Math.min(limit, left - clockLeft - gap);
+                                found = true;
+                            } else if (!leftSide && right <= clockRight) {
+                                limit = Math.min(limit, clockRight - right - gap);
+                                found = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            View opposite = leftSide ? endSide : startSide;
+            if (opposite != null && opposite.getWidth() > 0) {
+                int[] oppositeLocation = new int[2];
+                opposite.getLocationOnScreen(oppositeLocation);
+                int oppositeLeft = oppositeLocation[0] - barLocation[0];
+                int oppositeRight = oppositeLeft + opposite.getWidth();
+                int edge = leftSide
+                        ? oppositeLeft - clockLeft - gap
+                        : clockRight - oppositeRight - gap;
+                if (edge > 0) {
+                    limit = Math.min(limit, edge);
+                    found = true;
+                }
+            }
+
+            if (!found) {
+                int edge = leftSide ? bar.getWidth() - clockLeft - gap : clockRight - gap;
+                if (edge > 0) {
+                    limit = Math.min(limit, edge);
+                    found = true;
+                }
+            }
+            if (!found) return;
+
+            CharSequence nativeText = nativeSamsungText.get(clock);
+            CharSequence text = nativeText == null ? clock.getText() : nativeText;
+            int floor = 0;
+            if (text != null) {
+                floor = (int) Math.ceil(clock.getPaint().measureText(text.toString()))
+                        + clock.getCompoundPaddingLeft() + clock.getCompoundPaddingRight();
+            }
+            // A width at or below the clock's own text width clips the lyric to
+            // a few characters. Keep the native width so it stays visible.
+            if (limit <= floor) {
+                restoreMaxWidth();
+                return;
+            }
+            if (clock.getMaxWidth() != limit) {
+                clock.setMaxWidth(limit);
+                Log.i("NowLyrics", "One UI lyric width " + limit + "px (clock "
+                        + clockLeft + ".." + clockRight + ", bar " + bar.getWidth()
+                        + ", floor " + floor + ")");
+            }
+        }
+
+        private void fitNativeLyric() {
             // With a corner cutout, the end side only needs enough width for its icons.
             boolean canExpand = startSide != null && endSide != null
                     && startSide.getParent() == endSide.getParent()
@@ -300,6 +415,19 @@ public final class StatusBarHook implements IXposedHookLoadPackage {
                 int available = Math.max(0, width);
                 if (clock.getMaxWidth() != available) clock.setMaxWidth(available);
             }
+        }
+
+        private void restoreMaxWidth() {
+            if (widthInEms) clock.setMaxEms(originalMaxWidth);
+            else clock.setMaxWidth(originalMaxWidth);
+        }
+
+        private static boolean isDescendant(View child, View ancestor) {
+            for (android.view.ViewParent parent = child.getParent();
+                    parent instanceof View; parent = parent.getParent()) {
+                if (parent == ancestor) return true;
+            }
+            return false;
         }
 
         private void restoreEndSide() {
@@ -352,8 +480,7 @@ public final class StatusBarHook implements IXposedHookLoadPackage {
             if (line.isEmpty()) {
                 lyrics.remove(clock);
                 restoreEndSide();
-                if (widthInEms) clock.setMaxEms(originalMaxWidth);
-                else clock.setMaxWidth(originalMaxWidth);
+                restoreMaxWidth();
                 clock.setEllipsize(originalEllipsize);
                 if (Build.VERSION.SDK_INT >= 29) {
                     clock.setHorizontallyScrolling(originalHorizontalScrolling);
