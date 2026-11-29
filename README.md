@@ -38,3 +38,7 @@ On Windows use `gradlew.bat`. APKs are written to `app/build/outputs/apk/`. The 
 GitHub Actions builds and checks the app on pushes and pull requests targeting `main`. To publish, update `versionCode` and `versionName` in `app/build.gradle`, push the commit, and push a matching tag such as `v1.7`. The tag build signs the APK, verifies its signature, and publishes it to Releases.
 
 The repository Actions secret `ANDROID_KEYSTORE_BASE64` holds the project's signing keystore. Releases use the same project-local signing certificate as the APK already installed on the test device.
+
+## Credits
+
+Now Lyrics is based on [AnjanaMadu/StatusbarLyrics](https://github.com/AnjanaMadu/StatusbarLyrics) by [AnjanaMadu](https://github.com/AnjanaMadu). The original project provides the media-session lyrics foundation and the Samsung One UI status-bar hook. This fork adds selectable lyric providers, the playback clock, and YouTube Music support.

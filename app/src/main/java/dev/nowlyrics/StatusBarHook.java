@@ -194,8 +194,14 @@ public final class StatusBarHook implements IXposedHookLoadPackage {
             this.bar = bar;
             this.clock = clock;
             startScroll = clock::invalidate;
-            startSide = findView(bar, "status_bar_start_side_container");
-            endSide = findView(bar, "status_bar_end_side_container");
+            View start = findView(bar, "status_bar_start_side_container");
+            View end = findView(bar, "status_bar_end_side_container");
+            if (updateClock == null) {
+                if (start == null) start = findView(bar, "status_bar_left_side");
+                if (end == null) end = findView(bar, "status_bar_right_side");
+            }
+            startSide = start;
+            endSide = end;
             cutoutSpace = findView(bar, "cutout_space_view");
             centerClock = findView(bar, "clock_center");
             this.updateClock = updateClock;
@@ -249,7 +255,7 @@ public final class StatusBarHook implements IXposedHookLoadPackage {
         }
 
         private void fitLyric() {
-            if (updateClock == null || !lyrics.containsKey(clock)) return;
+            if (!lyrics.containsKey(clock)) return;
 
             // With a corner cutout, the end side only needs enough width for its icons.
             boolean canExpand = startSide != null && endSide != null
